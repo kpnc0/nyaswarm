@@ -123,6 +123,13 @@ make all
 make test
 ```
 
+Static musl build (when using `musl-gcc` or a musl host):
+```bash
+make clean && make test LDFLAGS="-static -lm"
+```
+
+Manual GitHub Releases for both `x86_64` `glibc` and static `musl` are defined in `.github/workflows/release.yml` (`workflow_dispatch`).
+
 ## Quick Start
 
 ```bash

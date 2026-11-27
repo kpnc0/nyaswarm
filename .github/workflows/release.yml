@@ -1,0 +1,118 @@
+name: Build & Release (musl + glibc)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0). Leave empty for auto tag."
+        required: false
+        default: ""
+      prerelease:
+        description: "Mark as prerelease"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Test (${{ matrix.libc }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - libc: glibc
+            cc: gcc
+            ldflags: "-lm"
+            install_musl: false
+          - libc: musl
+            cc: musl-gcc
+            ldflags: "-static -lm"
+            install_musl: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install musl toolchain
+        if: matrix.install_musl
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+
+      - name: Build and run unit tests
+        run: |
+          make clean
+          make test CC="${{ matrix.cc }}" LDFLAGS="${{ matrix.ldflags }}"
+
+      - name: Smoke test binary
+        run: |
+          ./build/nyaswarm --help
+          file ./build/nyaswarm
+
+      - name: Package release artifacts
+        run: |
+          mkdir -p dist/nyaswarm-linux-x86_64-${{ matrix.libc }}
+          cp build/nyaswarm dist/nyaswarm-linux-x86_64-${{ matrix.libc }}/nyaswarm
+          cp README.md dist/nyaswarm-linux-x86_64-${{ matrix.libc }}/README.md
+          cp build/nyaswarm dist/nyaswarm-linux-x86_64-${{ matrix.libc }}.bin
+          tar -C dist -czf dist/nyaswarm-linux-x86_64-${{ matrix.libc }}.tar.gz nyaswarm-linux-x86_64-${{ matrix.libc }}
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nyaswarm-${{ matrix.libc }}
+          path: |
+            dist/nyaswarm-linux-x86_64-${{ matrix.libc }}.tar.gz
+            dist/nyaswarm-linux-x86_64-${{ matrix.libc }}.bin
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Prepare checksums and release tag
+        id: prep
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            SHORT_SHA=$(git rev-parse --short HEAD)
+            TAG="v0.1.${{ github.run_number }}-${SHORT_SHA}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          mv artifacts/nyaswarm-linux-x86_64-glibc.bin artifacts/nyaswarm-linux-x86_64-glibc
+          mv artifacts/nyaswarm-linux-x86_64-musl.bin artifacts/nyaswarm-linux-x86_64-musl
+          chmod +x artifacts/nyaswarm-linux-x86_64-glibc artifacts/nyaswarm-linux-x86_64-musl
+          (cd artifacts && sha256sum * > SHA256SUMS.txt)
+          ls -lh artifacts
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PRE_FLAG=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            PRE_FLAG="--prerelease"
+          fi
+          gh release create "${{ steps.prep.outputs.tag }}" \
+            artifacts/nyaswarm-linux-x86_64-glibc.tar.gz \
+            artifacts/nyaswarm-linux-x86_64-musl.tar.gz \
+            artifacts/nyaswarm-linux-x86_64-glibc \
+            artifacts/nyaswarm-linux-x86_64-musl \
+            artifacts/SHA256SUMS.txt \
+            --title "nyaswarm ${{ steps.prep.outputs.tag }}" \
+            --notes "Manual release build of nyaswarm (x86_64 glibc + static musl)." \
+            --target "${{ github.sha }}" \
+            $PRE_FLAG
