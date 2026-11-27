@@ -1,0 +1,149 @@
+# nyaswarm
+
+A dependency-less ISO C11 + POSIX agentic CLI harness with a Sakura-Berry **pink** TrueColor TUI, a **hot-reloadable JSON provider/model ecosystem** under `.nyaswarm/`, workspace tool execution, and **transparent** append-only JSONL context storage.
+
+Seeded by default with only the 3 working demo providers and models from `legacy/`:
+- **OpenRouter** (`legacy/deepseek.py`): `deepseek/deepseek-v4.1-flash-1017` (`reasoning_mode: "openrouter_object"`, `preserve_reasoning_details: true`)
+- **Groq** (`legacy/groq-demo.py`): `qwen/qwen3.8-27b`
+- **NVIDIA NIM** (`legacy/nvidia-router.py`): `mistralai/mistral-large-4-1t-a52b` (`reasoning_mode: "reasoning_effort"`, multimodal `vision: true`)
+
+---
+
+## Zero-Dependency Design
+
+`nyaswarm` compiles using only standard C11 + POSIX libc (`-std=c11 -D_POSIX_C_SOURCE=200809L -lm`):
+- **No third-party C libraries**: No `libcurl`, no `cJSON`, no `ncurses`, no `readline`, no OpenSSL headers.
+- **HTTPS Transport (`csrc/nya_http.c`)**: Spawns `curl` via `fork()` + `execvp()` + non-blocking `poll()` pipes. Credentials are passed via a `0600` temp `-K` config file (unlinked immediately) and payloads via `stdin`.
+- **Custom JSON & Base64 (`csrc/nya_json.c`, `csrc/nya_buf.c`)**: Recursive-descent JSON parser/serializer, growable byte buffers, base64 encoder, and `.env` loader.
+- **Dynamic Ecosystem (`csrc/nya_config.c`)**: Zero hardwired providers or models — everything is loaded from `.nyaswarm/` and **hot-reloaded automatically** when files change on disk.
+
+---
+
+## `.nyaswarm/` Configuration Ecosystem
+
+On first run, `nyaswarm` scaffolds `.nyaswarm/` (overridable with `--base-dir`):
+
+```text
+.nyaswarm/
+├── api.json                    # Maps provider_id -> API key, "$ENV_VAR", or {env, header, prefix}
+├── instructions/
+│   └── instructions.md         # Default system instructions (editable & hot-reloaded)
+├── providers/                  # Provider definitions (*.json)
+│   ├── openrouter.json
+│   ├── groq.json
+│   └── nvidia.json
+├── models/                     # Model subsets per provider (*.json)
+│   ├── openrouter.json
+│   ├── groq.json
+│   └── nvidia.json
+└── sessions/                   # Append-only transparent chat context (*.jsonl, *.md)
+```
+
+### 1. `.nyaswarm/api.json`
+Maps provider IDs to either `$ENV_VAR` references or literal API keys:
+```json
+{
+  "openrouter": "$OPENROUTER_API_KEY",
+  "groq": "$GROQ_API_KEY",
+  "nvidia": "$NVIDIA_API_KEY",
+  "local_vllm": ""
+}
+```
+*(An empty string `""` with no `env_key` allows unauthenticated local endpoints like Ollama/vLLM.)*
+
+### 2. `.nyaswarm/providers/<id>.json`
+Defines an endpoint and default behavior for a provider ID:
+```json
+{
+  "id": "openrouter",
+  "name": "OpenRouter",
+  "chat_url": "https://openrouter.ai/api/v1/chat/completions",
+  "models_url": "https://openrouter.ai/api/v1/models",
+  "env_key": "OPENROUTER_API_KEY",
+  "auth_header": "Authorization",
+  "auth_prefix": "Bearer ",
+  "reasoning_mode": "openrouter_object",
+  "preserve_reasoning_details": true,
+  "stream": true,
+  "tools": true,
+  "reasoning": true,
+  "extra_headers": { "X-Title": "nyaswarm" }
+}
+```
+Supported `reasoning_mode` values: `"none"`, `"openrouter_object"`, `"reasoning_effort"`.
+
+### 3. `.nyaswarm/models/<file>.json`
+Drop any `.json` file into `.nyaswarm/models/` to register models as subsets of a provider ID, overriding endpoint links or endpoint quirks (`stream: false`, `tools: false`, `chat_url`, `extra_body`, etc.):
+```json
+{
+  "provider": "groq",
+  "models": [
+    {
+      "id": "qwen/qwen3.8-27b",
+      "name": "Qwen 3.8 27B",
+      "alias": "qwen",
+      "stream": true,
+      "tools": true,
+      "reasoning": true,
+      "vision": true
+    },
+    {
+      "id": "my-legacy-endpoint-model",
+      "alias": "legacy-m",
+      "chat_url": "https://custom.endpoint.example/v1/chat/completions",
+      "stream": false,
+      "tools": false,
+      "reasoning": false,
+      "extra_body": { "top_k": 40 }
+    }
+  ]
+}
+```
+
+### User-Friendly Ways to Add & Hot-Edit Models
+1. **In TUI Model Picker (`/model` or `Ctrl+O`)**:
+   - Press **`Ctrl+A`** to open the guided **Add Model Wizard** (writes cleanly to `.nyaswarm/models/<provider>.json` and activates).
+   - Press **`Ctrl+S`** / **`Ctrl+T`** on any highlighted model row to toggle `stream` or `tools` and save back to JSON immediately.
+2. **Inline Slash Commands**:
+   - `/add-model <provider> <model_id> [alias=x] [url=https://...] [stream=0|1] [tools=0|1] [reasoning=0|1] [vision=0|1]`
+   - `/add-provider <id> <chat_url> [env=VAR] [models_url=URL] [reasoning_mode=...]`
+   - `/set-key <provider_id> <key_or_$ENV>`
+   - `/config` — inspect all loaded providers, key status (`SET`/`MISSING`), endpoints, and model flags
+   - `/reload` — hot-reload disk edits immediately (also happens automatically on file changes)
+
+---
+
+## Build & Test
+
+```bash
+make all
+make test
+```
+
+## Quick Start
+
+```bash
+# Interactive pink TUI
+./build/nyaswarm
+
+# Inspect loaded .nyaswarm config or models
+./build/nyaswarm --config
+./build/nyaswarm --list-models
+
+# Single-shot multimodal prompt (NVIDIA NIM)
+./build/nyaswarm --provider nvidia --model mistral --image legacy/image_1.png --prompt "Describe the image."
+```
+
+## Interactive Commands
+
+| Command / Key | Action |
+|---|---|
+| `/model [id\|alias]` or `Ctrl+O` | Filterable pink Model Picker (`Ctrl+A` add, `Ctrl+S` stream, `Ctrl+T` tools, `Ctrl+R` live fetch) |
+| `/add-model` / `/add-provider` / `/set-key` | Add models, custom provider endpoints, or API keys to `.nyaswarm/` |
+| `/config` / `/reload` | Inspect `.nyaswarm/` config or force hot-reload |
+| `/provider <id>` | Switch to any provider configured in `.nyaswarm/providers/` |
+| `/context [raw]` / `/sessions` | Inspect transparent JSONL context or resume saved sessions |
+| `/new` / `/fork` / `/rewind <n>` / `/export md` | Manage and export transparent session storage |
+| `/attach <img>` / `/detach` | Attach PNG/JPG/WEBP image as base64 data URL for the next turn |
+| `/swarm <prompt>` | Query all configured providers with available keys into shared context |
+| `/stream` / `/tools` / `/reasoning` / `/auto` | Toggle global streaming, workspace tools, reasoning, or auto-approval |

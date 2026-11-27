@@ -1,0 +1,8 @@
+## nyaswarm local session storage
+
+.nyaswarm/
+.agents/
+.env
+
+legacy/
+build/
