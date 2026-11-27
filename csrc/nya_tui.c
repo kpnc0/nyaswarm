@@ -1188,13 +1188,8 @@ static int tui_on_cancel_poll(void *userdata) {
         g_winch = 0;
         render_frame(t);
     }
-    struct pollfd pfd = { .fd = STDIN_FILENO, .events = POLLIN, .revents = 0 };
-    if (poll(&pfd, 1, 0) > 0) {
-        unsigned char c = 0;
-        if (read(STDIN_FILENO, &c, 1) == 1) {
-            if (c == 27 || c == 3) return 1;
-        }
-    }
+    int k = read_key_timeout(0);
+    if (k == KEY_ESC || k == 3) return 1;
     return 0;
 }
 
