@@ -145,10 +145,23 @@ static void test_ecosystem_defaults_and_hot_reload(void) {
     nya_ecosystem_init(&eco, tmpdir);
     assert(nya_ecosystem_load(&eco, tmpdir) == 0);
 
-    /* Minimal defaults: instructions.md + 3 working demo providers & models */
+    /* Minimal defaults: instructions.md, MANUAL.md, and all default_provider_models */
     assert(eco.default_instructions != NULL && strstr(eco.default_instructions, "nyaswarm") != NULL);
     assert(eco.provider_count == 3);
-    assert(eco.model_count == 3);
+    assert(eco.model_count == 16);
+
+    char man_path[512];
+    snprintf(man_path, sizeof(man_path), "%s/MANUAL.md", tmpdir);
+    char *man = NULL;
+    size_t man_len = 0;
+    assert(nya_load_file(man_path, &man, &man_len) == 0 && strstr(man, "ASD-STE100") != NULL);
+    free(man);
+
+    /* Verify auth lock when token is unset vs set */
+    unsetenv("NVIDIA_API_KEY");
+    assert(nya_ecosystem_provider_has_auth(&eco, "nvidia") == 0);
+    assert(nya_ecosystem_set_api_key(&eco, "nvidia", "nvapi-literal-test") == 0);
+    assert(nya_ecosystem_provider_has_auth(&eco, "nvidia") == 1);
 
     /* Edit instructions.md and verify hot-reload picks it up */
     sleep(1); /* ensure st_mtime changes on coarse filesystems */
@@ -165,6 +178,10 @@ static void test_ecosystem_defaults_and_hot_reload(void) {
     assert(q != NULL && strcmp(q->provider_id, "groq") == 0);
     const nya_model_cfg *m = nya_ecosystem_find_model(&eco, "nvidia:mistral", NULL);
     assert(m != NULL && strcmp(m->provider_id, "nvidia") == 0);
+    const nya_model_cfg *glm = nya_ecosystem_find_model(&eco, "glm", NULL);
+    assert(glm != NULL && glm->stream == 0 && glm->tools == 0);
+    const nya_model_cfg *emb = nya_ecosystem_find_model(&eco, "nemotron-embed", NULL);
+    assert(emb != NULL && strcmp(emb->api_type, "embeddings") == 0);
 
     /* Save a custom provider & a non-streaming, tool-less custom model with URL override */
     nya_provider_cfg cp = {0};
@@ -205,7 +222,7 @@ static void test_ecosystem_defaults_and_hot_reload(void) {
     int reloaded = 0;
     assert(nya_ecosystem_reload_if_changed(&eco, &reloaded) == 0);
     assert(reloaded == 1);
-    assert(eco.model_count == 4);
+    assert(eco.model_count == 17);
 
     const nya_model_cfg *tiny = nya_ecosystem_find_model(&eco, "tiny", NULL);
     assert(tiny != NULL);

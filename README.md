@@ -1,11 +1,11 @@
 # nyaswarm
 
-A dependency-less ISO C11 + POSIX agentic CLI harness with a Sakura-Berry **pink** TrueColor TUI, a **hot-reloadable JSON provider/model ecosystem** under `.nyaswarm/`, workspace tool execution, and **transparent** append-only JSONL context storage.
+A dependency-less ISO C11 + POSIX agentic CLI harness with a Sakura-Berry **pink** TrueColor TUI, a **hot-reloadable JSON provider/model ecosystem** stored in `~/.nyaswarm/`, mouse wheel chat scrolling, and **transparent** append-only JSONL context storage.
 
-Seeded by default with only the 3 working demo providers and models from `legacy/`:
-- **OpenRouter** (`legacy/deepseek.py`): `deepseek/deepseek-v4.1-flash-1017` (`reasoning_mode: "openrouter_object"`, `preserve_reasoning_details: true`)
-- **Groq** (`legacy/groq-demo.py`): `qwen/qwen3.8-27b`
-- **NVIDIA NIM** (`legacy/nvidia-router.py`): `mistralai/mistral-large-4-1t-a52b` (`reasoning_mode: "reasoning_effort"`, multimodal `vision: true`)
+Seeded by default with all providers and models from `.agents/default_provider_models/` and `legacy/`:
+- **OpenRouter**: `deepseek/deepseek-v4.1-flash-1017`, `openai/gpt-6.2-astra-pro`, `xiaomi/mimo-v2.6-flash-mopd`
+- **Groq**: `qwen/qwen3.8-27b`, `openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `openai/gpt-oss-safeguard-20b`, `allam-2-7b`, `meta-llama/llama-prompt-guard-2-86m`, `meta-llama/llama-prompt-guard-2-22m`
+- **NVIDIA NIM**: `mistralai/mistral-large-4-1t-a52b`, `z-ai/glm-5.3-flash` (`stream: false`), `moonshotai/kimi-k3.1-pro`, `poolside/laguna-xs-2.1`, `minimaxai/minimax-m3.1-flash`, `nvidia/nemotron-3.5-embed-1b` (`api_type: "embeddings"`)
 
 ---
 
@@ -15,17 +15,18 @@ Seeded by default with only the 3 working demo providers and models from `legacy
 - **No third-party C libraries**: No `libcurl`, no `cJSON`, no `ncurses`, no `readline`, no OpenSSL headers.
 - **HTTPS Transport (`csrc/nya_http.c`)**: Spawns `curl` via `fork()` + `execvp()` + non-blocking `poll()` pipes. Credentials are passed via a `0600` temp `-K` config file (unlinked immediately) and payloads via `stdin`.
 - **Custom JSON & Base64 (`csrc/nya_json.c`, `csrc/nya_buf.c`)**: Recursive-descent JSON parser/serializer, growable byte buffers, base64 encoder, and `.env` loader.
-- **Dynamic Ecosystem (`csrc/nya_config.c`)**: Zero hardwired providers or models — everything is loaded from `.nyaswarm/` and **hot-reloaded automatically** when files change on disk.
+- **Dynamic Ecosystem (`csrc/nya_config.c`)**: Zero hardwired providers or models — everything lives in `~/.nyaswarm/` (overridable via `--base-dir` or `NYASWARM_HOME`) and **hot-reloads automatically** when files change on disk.
 
 ---
 
-## `.nyaswarm/` Configuration Ecosystem
+## `~/.nyaswarm/` Configuration Ecosystem
 
-On first run, `nyaswarm` scaffolds `.nyaswarm/` (overridable with `--base-dir`):
+On first run, `nyaswarm` initializes `~/.nyaswarm/`:
 
 ```text
-.nyaswarm/
-├── api.json                    # Maps provider_id -> API key, "$ENV_VAR", or {env, header, prefix}
+~/.nyaswarm/
+├── MANUAL.md                   # ASD-STE100 manual for adding custom providers & models
+├── api.json                    # Stores API tokens per provider_id ("token" or "$ENV_VAR")
 ├── instructions/
 │   └── instructions.md         # Default system instructions (editable & hot-reloaded)
 ├── providers/                  # Provider definitions (*.json)
@@ -38,6 +39,8 @@ On first run, `nyaswarm` scaffolds `.nyaswarm/` (overridable with `--base-dir`):
 │   └── nvidia.json
 └── sessions/                   # Append-only transparent chat context (*.jsonl, *.md)
 ```
+
+Providers without a token in `~/.nyaswarm/api.json` (or their referenced env var) are **greyed out and locked** in the `/model` selector (`[no token]`) until you add a token in `api.json` or via `/set-key <provider> <token>`.
 
 ### 1. `.nyaswarm/api.json`
 Maps provider IDs to either `$ENV_VAR` references or literal API keys:

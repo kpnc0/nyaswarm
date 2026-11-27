@@ -765,6 +765,9 @@ static void render_modal(tui_ctx *t, nya_buf *f) {
         {
             nya_buf ilb;
             nya_buf_init(&ilb);
+            nya_buf_appendf(&ilb, " Manual (ASD-STE100): %s/MANUAL.md", app->base_dir);
+            lv_push(&clv, ilb.data);
+            nya_buf_clear(&ilb);
             nya_buf_appendf(&ilb, " Instructions: %s (%zu chars)",
                             app->eco->instructions_path,
                             app->eco->default_instructions ? strlen(app->eco->default_instructions) : 0);
@@ -1475,6 +1478,12 @@ static int handle_slash_command(tui_ctx *t, const char *cmd_line) {
         }
         set_status(t, 0, "Reloaded %s (%zu providers, %zu models)",
                    t->app->base_dir, t->app->eco->provider_count, t->app->eco->model_count);
+        return 0;
+    }
+    if (strcmp(buf, "/reset-defaults") == 0) {
+        nya_ecosystem_write_defaults(t->app->base_dir, 1);
+        nya_ecosystem_load(t->app->eco, t->app->base_dir);
+        set_status(t, 0, "Reset default providers, models, and MANUAL.md in %s", t->app->base_dir);
         return 0;
     }
     if (strcmp(buf, "/config") == 0) {

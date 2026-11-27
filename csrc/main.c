@@ -20,6 +20,7 @@
 #define P_PEACH    "\033[38;2;255;184;140m"
 #define P_CORAL    "\033[38;2;255;92;122m"
 #define P_MAUVE    "\033[38;2;148;108;134m"
+#define P_GREY     "\033[2m\033[38;2;120;108;116m"
 
 #define PCOL(app, s) ((app)->no_color ? "" : (s))
 
@@ -89,24 +90,27 @@ static void print_models_plain(const nya_app_state *app) {
            PCOL(app, P_BOLD P_HOT), app->eco->model_count, app->base_dir, PCOL(app, P_RESET));
     for (size_t i = 0; i < app->eco->model_count; i++) {
         const nya_model_cfg *m = &app->eco->models[i];
+        int has_auth = nya_ecosystem_provider_has_auth(app->eco, m->provider_id);
         int active = (nya_strcasecmp(m->provider_id, app->provider_id) == 0 &&
                       strcmp(m->id, app->model) == 0);
-        printf("  %s %-11s %-36s [%s%s%s%s] %s%s%s\n",
-               active ? "●" : " ",
+        printf("  %s%s %-11s %-34s [%s%s%s%s] %s%s%s\n",
+               has_auth ? "" : PCOL(app, P_GREY),
+               active ? "●" : (has_auth ? " " : "×"),
                m->provider_id,
                m->id,
                m->stream ? "S" : "-",
                m->tools ? "T" : "-",
                m->reasoning ? "R" : "-",
                m->vision ? "V" : "-",
-               PCOL(app, P_MAUVE),
-               m->chat_url[0] ? m->chat_url : m->alias,
+               has_auth ? PCOL(app, P_MAUVE) : "",
+               has_auth ? (m->chat_url[0] ? m->chat_url : m->alias) : "[no token]",
                PCOL(app, P_RESET));
     }
 }
 
 static void print_config_plain(const nya_app_state *app) {
     printf("%s◈ Ecosystem Config (%s)%s\n", PCOL(app, P_BOLD P_HOT), app->base_dir, PCOL(app, P_RESET));
+    printf("Manual (STE): %s/MANUAL.md\n", app->base_dir);
     printf("Instructions: %s (%zu chars)\n",
            app->eco->instructions_path,
            app->eco->default_instructions ? strlen(app->eco->default_instructions) : 0);
@@ -362,10 +366,10 @@ static void print_usage(void) {
         "nyaswarm — dependency-less C11 pink agentic CLI harness (JSON-driven ecosystem)\n"
         "Usage: nyaswarm [options]\n\n"
         "Options:\n"
-        "  --base-dir <dir>    Base config/session folder (default: .nyaswarm)\n"
-        "  --provider <id>     Provider ID from .nyaswarm/providers/*.json\n"
+        "  --base-dir <dir>    Base config/session folder (default: ~/.nyaswarm)\n"
+        "  --provider <id>     Provider ID from ~/.nyaswarm/providers/*.json\n"
         "  --model <id|alias>  Model ID, alias, or provider:model\n"
-        "  --session <id|path> Resume existing .nyaswarm/sessions/<id>.jsonl\n"
+        "  --session <id|path> Resume existing ~/.nyaswarm/sessions/<id>.jsonl\n"
         "  --prompt <text>     Single-shot prompt mode (non-interactive)\n"
         "  --image <path>      Attach image file for multimodal prompt\n"
         "  --plain             Run plain line-mode REPL instead of full-screen pink TUI\n"
@@ -374,7 +378,8 @@ static void print_usage(void) {
         "  --no-reasoning      Disable reasoning / reasoning_effort parameters\n"
         "  --auto-approve      Auto-approve write_file and run_shell tools\n"
         "  --no-color          Disable ANSI TrueColor styling\n"
-        "  --list-models       Print loaded models from .nyaswarm/models/*.json\n"
+        "  --reset-defaults    Write default providers, models, and MANUAL.md into base dir\n"
+        "  --list-models       Print loaded models from ~/.nyaswarm/models/*.json\n"
         "  --config            Print loaded providers, api.json status, and models\n"
         "  --sessions          List saved transparent JSONL sessions and exit\n"
         "  --help              Show this help\n"
@@ -382,9 +387,9 @@ static void print_usage(void) {
 }
 
 int main(int argc, char **argv) {
-    nya_load_env_file(".env");
-
-    const char *base_dir = ".nyaswarm";
+    char default_dir[512];
+    nya_default_base_dir(default_dir, sizeof(default_dir));
+    const char *base_dir = default_dir;
     const char *req_provider = NULL;
     const char *req_model = NULL;
     const char *resume_sess = NULL;
@@ -394,6 +399,7 @@ int main(int argc, char **argv) {
     int list_models = 0;
     int show_config = 0;
     int list_sessions = 0;
+    int reset_defaults = 0;
     int opt_stream = 1;
     int opt_tools = 1;
     int opt_reasoning = 1;
@@ -428,6 +434,8 @@ int main(int argc, char **argv) {
             opt_auto = 1;
         } else if (strcmp(argv[i], "--no-color") == 0) {
             opt_nocolor = 1;
+        } else if (strcmp(argv[i], "--reset-defaults") == 0) {
+            reset_defaults = 1;
         } else if (strcmp(argv[i], "--list-models") == 0) {
             list_models = 1;
         } else if (strcmp(argv[i], "--config") == 0) {
@@ -438,6 +446,15 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Unknown argument: %s (try --help)\n", argv[i]);
             return 1;
         }
+    }
+
+    char base_env[768];
+    snprintf(base_env, sizeof(base_env), "%s/.env", base_dir);
+    nya_load_env_file(base_env);
+    nya_load_env_file(".env");
+
+    if (reset_defaults) {
+        nya_ecosystem_write_defaults(base_dir, 1);
     }
 
     nya_ecosystem eco;
@@ -461,8 +478,15 @@ int main(int argc, char **argv) {
     if (attach_img) snprintf(app.attached_image, sizeof(app.attached_image), "%.511s", attach_img);
 
     if (eco.model_count > 0) {
-        snprintf(app.provider_id, sizeof(app.provider_id), "%.63s", eco.models[0].provider_id);
-        snprintf(app.model, sizeof(app.model), "%.127s", eco.models[0].id);
+        size_t pick = 0;
+        for (size_t i = 0; i < eco.model_count; i++) {
+            if (nya_ecosystem_provider_has_auth(&eco, eco.models[i].provider_id)) {
+                pick = i;
+                break;
+            }
+        }
+        snprintf(app.provider_id, sizeof(app.provider_id), "%.63s", eco.models[pick].provider_id);
+        snprintf(app.model, sizeof(app.model), "%.127s", eco.models[pick].id);
     } else if (eco.provider_count > 0) {
         snprintf(app.provider_id, sizeof(app.provider_id), "%.63s", eco.providers[0].id);
         snprintf(app.model, sizeof(app.model), "default");
