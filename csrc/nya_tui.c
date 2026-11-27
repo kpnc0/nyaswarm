@@ -955,15 +955,16 @@ static void render_frame(tui_ctx *t) {
     int eff_reas = app->reasoning_enabled && (mc ? mc->reasoning : 1);
 
     char h1[256], h2[1280], h3[256];
-    snprintf(h1, sizeof(h1), " ✿ (=^･ω･^=) nyaswarm   [%s] %s",
+    snprintf(h1, sizeof(h1), " (=^･ω･^=) nyaswarm   [%s] %s",
              app->provider_id, app->model);
-    snprintf(h2, sizeof(h2), " ctx: %s (%zu msgs · %.1f KB)  |  stream:%s tools:%s reason:%s",
+    snprintf(h2, sizeof(h2), " ctx: %s (%zu msgs · %.1f KB) ",
              app->session->jsonl_path, app->session->msg_count,
-             (double)app->session->file_bytes / 1024.0,
-             eff_stream ? "on" : "off",
+             (double)app->session->file_bytes / 1024.0);
+             
+		snprintf(h3, sizeof(h3), " stream:%s tools:%s reason:%s", 
+						eff_stream ? "on" : "off",
              eff_tools ? "on" : "off",
              eff_reas ? "on" : "off");
-    snprintf(h3, sizeof(h3), " /model · /add-model · /config · /reload · /context · /sessions · /swarm · /help");
 
     draw_box_line(&f, app, 1, 1, t->cols, COL(app, C_BG_HEADER), COL(app, C_HOT_PINK),
                   "╭", COL(app, C_BOLD C_HOT_PINK), h1, "╮");
