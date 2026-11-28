@@ -157,3 +157,40 @@ Manual GitHub Releases for both `x86_64` `glibc` and static `musl` are defined i
 | `/attach <img>` / `/detach` | Attach PNG/JPG/WEBP image as base64 data URL for the next turn |
 | `/swarm <prompt>` | Query all configured providers with available keys into shared context |
 | `/stream` / `/tools` / `/reasoning` / `/auto` | Toggle global streaming, workspace tools, reasoning, or auto-approval |
+
+## Project Segregation
+
+All three components are cleanly isolated by directory and build system:
+
+| Component | Directory | Build & Test | Binary |
+|---|---|---|---|
+| **C11 + POSIX implementation** | `include/`, `csrc/`, `tests/`, `Makefile` | `make all && make test` | `build/nyaswarm` |
+| **Goose implementation** | `goose/` | `make -C goose all test` | `goose/build/nyaswarm-goose` |
+| **C vs Goose benchmark suite** | `bench/` | `make -C bench run` | `bench/build/bench_c`, `bench/build/bench_goose` |
+
+## Goose Implementation (`goose/`)
+
+Complete feature-parity rewrite in Goose (`/usr/bin/goose`), paired with a minimal POSIX C FFI shim (`goose/nya_posix.c` via `.build` sidecars) for `termios`, `ioctl(TIOCGWINSZ)`, `poll`, `SIGWINCH`, `fork`+`execvp`+`pipe` (`curl` / `sh`), `stat`/`lstat`, `setenv`/`unsetenv`, and `mkdtemp`:
+
+- Core modules: `goose/nya_buf.goose`, `goose/nya_json.goose`, `goose/nya_store.goose`, `goose/nya_config.goose`, `goose/nya_provider.goose`, `goose/nya_tools.goose`, `goose/nya_tui.goose`, `goose/main.goose`, `goose/goose.goose`.
+- Unit tests: `goose/test_nyaswarm.goose` + `goose/run_tests.py` (6 suites, 88 assertions including mock OpenAI HTTP/SSE/embeddings and cancel checks).
+
+```sh
+GOOSE_HOME=/tmp/goose_home make -C goose all test
+./goose/build/nyaswarm-goose --help
+```
+
+## Benchmarking Suite (`bench/`)
+
+Segregated C vs Goose benchmark harness measuring build time, binary size, source LOC, in-process microkernels (`bench/bench_c.c` vs `bench/bench_goose.goose`), and end-to-end CLI / 1000-chunk SSE streaming / 3-step tool-calling workloads (`bench/run_benchmarks.py`) with strict checksum & output parity assertions.
+
+```sh
+GOOSE_HOME=/tmp/goose_home make -C bench run
+# Writes bench/results.json and bench/RESULTS.md
+```
+
+Highlights from [bench/RESULTS.md](bench/RESULTS.md) (`gcc -O2` vs `goose -O2`):
+
+- **Binary / Build**: C `166.9 KB` (`2.42 s` clean build) vs Goose `488.5 KB` (`9.78 s` clean build); non-comment LOC `6,707` C vs `6,038` Goose.
+- **In-process kernels (exact checksum parity)**: Goose flat-arena JSON parse+stringify is `~11.8x` faster (`1,586.5 ns` vs `18,705.8 ns`) and session JSONL roundtrip is `~1.37x` faster (`1.64 ms` vs `2.25 ms`), while C Base64 (`47.1 us` vs `58.3 us`) and ecosystem load+lookup (`610.8 us` vs `842.2 us`) edge ahead.
+- **End-to-end CLI / SSE / tool loop**: Nearly identical wall-clock latency (`2.69 ms` vs `2.74 ms` cold `--config`, `17.87 ms` vs `19.84 ms` 1000-chunk SSE stream, `28.47 ms` vs `29.65 ms` 3-step tool loop) and matching `~20-21 MB` peak RSS.

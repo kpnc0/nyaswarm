@@ -1,0 +1,175 @@
+{
+  "env": {
+    "machine": "x86_64",
+    "kernel": "7.2.2_1",
+    "cpu_count": 12
+  },
+  "artifacts": {
+    "c": {
+      "build_ms": 2422.5,
+      "binary_bytes": 170904,
+      "source_files": 16,
+      "nonempty_loc": 6707
+    },
+    "goose": {
+      "build_ms": 9784.2,
+      "binary_bytes": 500232,
+      "source_files": 10,
+      "nonempty_loc": 6038
+    }
+  },
+  "microbenchmarks": {
+    "json_parse_stringify": {
+      "iters": 5000,
+      "c_per_iter_ns": 18705.85,
+      "goose_per_iter_ns": 1586.45,
+      "c_total_ms": 93.529,
+      "goose_total_ms": 7.932,
+      "ratio_goose_over_c": 0.085,
+      "checksum_c": 3030000,
+      "checksum_goose": 3030000
+    },
+    "base64_encode_64k": {
+      "iters": 500,
+      "c_per_iter_ns": 47143.45,
+      "goose_per_iter_ns": 58280.43,
+      "c_total_ms": 23.572,
+      "goose_total_ms": 29.14,
+      "ratio_goose_over_c": 1.236,
+      "checksum_c": 43692000,
+      "checksum_goose": 43692000
+    },
+    "store_jsonl_100msgs_roundtrip": {
+      "iters": 20,
+      "c_per_iter_ns": 2246470.1,
+      "goose_per_iter_ns": 1638398.95,
+      "c_total_ms": 44.929,
+      "goose_total_ms": 32.768,
+      "ratio_goose_over_c": 0.729,
+      "checksum_c": 2000,
+      "checksum_goose": 2000
+    },
+    "ecosystem_load_1k_lookups": {
+      "iters": 20,
+      "c_per_iter_ns": 610833.5,
+      "goose_per_iter_ns": 842204.9,
+      "c_total_ms": 12.217,
+      "goose_total_ms": 16.844,
+      "ratio_goose_over_c": 1.379,
+      "checksum_c": 490000,
+      "checksum_goose": 490000
+    }
+  },
+  "cli_and_e2e": {
+    "cli_help": {
+      "c": {
+        "runs": 40,
+        "min_ms": 0.365,
+        "median_ms": 0.424,
+        "mean_ms": 0.435,
+        "p95_ms": 0.516,
+        "max_ms": 0.609,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      },
+      "goose": {
+        "runs": 40,
+        "min_ms": 0.762,
+        "median_ms": 0.968,
+        "mean_ms": 0.978,
+        "p95_ms": 1.267,
+        "max_ms": 1.456,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      }
+    },
+    "cli_config_cold": {
+      "c": {
+        "runs": 15,
+        "min_ms": 2.386,
+        "median_ms": 2.69,
+        "mean_ms": 2.854,
+        "p95_ms": 3.618,
+        "max_ms": 3.758,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      },
+      "goose": {
+        "runs": 15,
+        "min_ms": 2.572,
+        "median_ms": 2.744,
+        "mean_ms": 2.755,
+        "p95_ms": 2.886,
+        "max_ms": 2.906,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      }
+    },
+    "cli_list_models": {
+      "c": {
+        "runs": 40,
+        "min_ms": 1.628,
+        "median_ms": 1.826,
+        "mean_ms": 1.83,
+        "p95_ms": 2.103,
+        "max_ms": 2.292,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      },
+      "goose": {
+        "runs": 40,
+        "min_ms": 1.383,
+        "median_ms": 1.713,
+        "mean_ms": 1.696,
+        "p95_ms": 1.866,
+        "max_ms": 2.127,
+        "median_rss_kb": 20072,
+        "max_rss_kb": 20072
+      }
+    },
+    "e2e_sse_1000_chunks": {
+      "c": {
+        "runs": 10,
+        "min_ms": 17.104,
+        "median_ms": 17.871,
+        "mean_ms": 17.749,
+        "p95_ms": 18.15,
+        "max_ms": 18.221,
+        "median_rss_kb": 21160,
+        "max_rss_kb": 21352
+      },
+      "goose": {
+        "runs": 10,
+        "min_ms": 18.165,
+        "median_ms": 19.839,
+        "mean_ms": 19.712,
+        "p95_ms": 20.57,
+        "max_ms": 20.956,
+        "median_rss_kb": 21476,
+        "max_rss_kb": 21476
+      }
+    },
+    "e2e_tool_loop_3step": {
+      "c": {
+        "runs": 10,
+        "min_ms": 25.728,
+        "median_ms": 28.468,
+        "mean_ms": 28.345,
+        "p95_ms": 29.109,
+        "max_ms": 30.462,
+        "median_rss_kb": 21476,
+        "max_rss_kb": 21476
+      },
+      "goose": {
+        "runs": 10,
+        "min_ms": 28.686,
+        "median_ms": 29.651,
+        "mean_ms": 29.829,
+        "p95_ms": 31.314,
+        "max_ms": 31.858,
+        "median_rss_kb": 21476,
+        "max_rss_kb": 21476
+      }
+    }
+  }
+}
